@@ -28,23 +28,20 @@ public class FileReader {
                     continue; // assume header row
                 }
 
-                // Defensive split: limit to 9 parts (the CSV has 9 columns)
-                String[] parts = line.split(",", 9);
-
-                // Trim each part and guard missing fields
-                for (int i = 0; i < parts.length; i++) {
-                    if (parts[i] != null) parts[i] = parts[i].trim();
+                String[] parts = parseCsvRow(line);
+                if (parts == null) {
+                    System.err.println("Warning: skipping row with an unclosed CSV quote");
+                    continue;
                 }
 
                 // Safely extract fields with bounds checks
                 String firstName = parts.length > 0 ? parts[0] : "";
                 String lastName  = parts.length > 1 ? parts[1] : "";
-                String gender    = parts.length > 2 ? parts[2] : "";
                 String email     = parts.length > 3 ? parts[3] : "";
 
                 // Parse salary safely: default to 0.0 on parse error or missing field
                 double salary = 0.0;
-                if (parts.length > 4 && parts[4] != null && !parts[4].isEmpty()) {
+                if (parts.length > 4 && !parts[4].isEmpty()) {
                     try {
                         salary = Double.parseDouble(parts[4]);
                     } catch (NumberFormatException nfe) {
@@ -63,7 +60,6 @@ public class FileReader {
                 employees.add(emp);
             }
 
-            System.out.println("File read successfully. Records loaded: " + employees.size());
             return employees;
 
         } catch (FileNotFoundException e) {
@@ -73,5 +69,29 @@ public class FileReader {
         }
 
         return employees;
+    }
+
+    // Each employee occupies one line. A doubled quote inside a quoted field is literal.
+    private static String[] parseCsvRow(String line) {
+        List<String> fields = new ArrayList<>(9);
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"' && quoted && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                field.append('"');
+                i++;
+            } else if (c == '"' && (quoted || field.toString().isBlank())) {
+                quoted = !quoted;
+            } else if (c == ',' && !quoted && fields.size() < 8) {
+                fields.add(field.toString().trim());
+                field.setLength(0);
+            } else {
+                field.append(c);
+            }
+        }
+        if (quoted) return null;
+        fields.add(field.toString().trim());
+        return fields.toArray(String[]::new);
     }
 }
